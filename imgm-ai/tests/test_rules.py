@@ -1,0 +1,133 @@
+"""
+The small rules check_answer() is built from, one table of cases each.
+
+The first test is a contract: the check reads facts (title, hours, platforms,
+popularity) back out of the lines search_games writes. If someone changes the line's
+format, the check would quietly stop enforcing those rules. This test fails instead.
+"""
+
+import pytest
+
+from imgm_ai.agent.nodes import (
+    fix_game_ids,
+    game_hours,
+    game_platforms,
+    is_little_known,
+    line_title,
+    plays_on,
+    same_title,
+)
+from imgm_ai.agent.schemas import GameCard, Recommendations
+from imgm_ai.agent.state import fits_length
+from imgm_ai.agent.tools import format_search_result, hours_text, steam_may_suggest
+
+
+def test_the_check_reads_what_search_games_writes():
+    line = format_search_result(
+        {
+            "id": 113112,
+            "title": "Hades",
+            "releaseDate": "2020-09-17",
+            "developer": "Supergiant Games",
+            "platforms": ["PC", "Nintendo Switch"],
+            "genres": ["Roguelike", "Action"],
+            "timeToBeat": {"normal": 22.5, "completionist": 95},
+            "ratingCount": 3,
+            "hypes": 0,
+        }
+    )
+    assert line.startswith("- [id 113112] ")
+    assert line_title(line) == "Hades"
+    assert game_hours(line) == 22.5
+    assert game_platforms(line) == {"PC", "Nintendo Switch"}
+    assert is_little_known(line)  # 3 ratings, not hyped
+
+
+@pytest.mark.parametrize(
+    "a, b, same",
+    [
+        ("Ghost of Yotei", "Ghost of Yōtei", True),  # accents
+        ("DOOM: The Dark Ages", "Doom The Dark Ages", True),  # case and punctuation
+        ("Hollow Knight", "Hollow Knight: Silksong", False),  # a different game
+        ("", "", False),  # no title matches nothing
+    ],
+)
+def test_same_title(a, b, same):
+    assert same_title(a, b) is same
+
+
+@pytest.mark.parametrize(
+    "hours, lengths, fits",
+    [
+        (50, [], True),  # nothing picked: anything goes
+        (8, ["short"], True),
+        (12, ["short"], False),
+        (5, ["short", "long"], True),  # any of the picked lengths
+        (20, ["short", "long"], False),
+        (10, ["medium"], True),  # the edges count
+        (30, ["medium"], True),
+    ],
+)
+def test_fits_length(hours, lengths, fits):
+    assert fits_length(hours, lengths) is fits
+
+
+@pytest.mark.parametrize(
+    "platforms, wanted, ok",
+    [
+        ({"PlayStation 4"}, ["PlayStation 5"], True),  # a PS5 plays PS4 games
+        ({"Xbox One"}, ["Xbox Series X|S"], True),
+        ({"PlayStation 5"}, ["PlayStation 4"], False),  # not the other way round
+        ({"PC"}, ["Nintendo Switch"], False),
+        ({"PC", "Nintendo Switch"}, ["PlayStation 5", "Nintendo Switch"], True),
+    ],
+)
+def test_plays_on(platforms, wanted, ok):
+    assert plays_on(platforms, wanted) is ok
+
+
+# The player's Steam menu: (minutes played, the menu, hours to beat, may it be a pick?)
+@pytest.mark.parametrize(
+    "minutes, steam, hours_to_beat, ok",
+    [
+        (0, {}, None, True),  # never played: yes
+        (0, {"max_library": 0}, None, False),  # nothing from the library at all
+        (60, {}, None, False),  # played, and "already played" is off
+        (60, {"suggest_played": True}, None, True),  # under the default 2h
+        (180, {"suggest_played": True}, None, False),  # over it
+        (180, {"suggest_played": True, "played_under": 5}, None, True),
+        (3000, {"suggest_played": True, "played_under": None}, None, True),  # no limit: replay
+        (90, {"suggest_played": True, "played_under": 5}, 3, False),  # half of a 3h game: finished
+        (60, {"suggest_played": True, "played_under": 5}, 3, True),  # a third of it: not yet
+        (600, {"suggest_played": True, "played_under": None}, 3, True),  # no limit beats "finished"
+    ],
+)
+def test_steam_may_suggest(minutes, steam, hours_to_beat, ok):
+    assert steam_may_suggest({"minutes": minutes}, steam, hours_to_beat) is ok
+
+
+@pytest.mark.parametrize("minutes, text", [(20, "20 min"), (90, "1.5h"), (600, "10h"), (3600, "60h")])
+def test_hours_text(minutes, text):
+    assert hours_text(minutes) == text
+
+
+def test_fix_game_ids_repairs_an_id_the_title_settles():
+    verified = {
+        1: "- [id 1] Horizon Forbidden West (2022) · …",
+        2: "- [id 2] Horizon Forbidden West: Burning Shores (2023) · …",
+    }
+    answer = Recommendations(
+        intro="",
+        games=[GameCard(game_id=2, title="Horizon Forbidden West", why="", best_pick=True)],
+    )
+    assert fix_game_ids(answer, verified).games[0].game_id == 1
+
+
+def test_fix_game_ids_leaves_a_title_it_cant_settle():
+    verified = {2: "- [id 2] Horizon Forbidden West: Burning Shores (2023) · …"}
+    answer = Recommendations(
+        intro="",
+        games=[GameCard(game_id=2, title="Horizon Forbidden West", why="", best_pick=True)],
+    )
+    # No exact match: the id stays, and the check sends it back instead
+    assert fix_game_ids(answer, verified).games[0].game_id == 2
