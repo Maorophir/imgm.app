@@ -32,7 +32,7 @@ cd imgm-ai && uv sync                                           # nothing new si
 - Playwright's browser: `chromium_headless_shell-1243` on the laptop, `1248` on the desktop.
 
 ## In progress
-- **Automated tests for Play Next's check** (2026-12-04, branch `feature/imgm-ai-tests`): 60 pytest tests in `imgm-ai/tests/` and a GitHub Actions workflow (CLAUDE.md → Commands). Next: push the branch and watch the first run on GitHub's Actions tab, merge into `development`. Optional: add `imgm-ai/tests/**` to the Cloud Build trigger's ignored files (a test-only change on `main` would otherwise rebuild Cloud Run), a README badge.
+- **Automated tests for Play Next's check** (2026-12-04, merged into `development`, not on `main` yet): 60 pytest tests in `imgm-ai/tests/` and a GitHub Actions workflow (CLAUDE.md → Commands); the first run on GitHub passed. The README's "tests" badge (shields.io, Noir colours) reads `main`'s runs, so it shows no status until the next release. Optional, the user's: add `imgm-ai/tests/**` to the Cloud Build trigger's ignored files (a test-only change on `main` would otherwise rebuild Cloud Run).
 
 ## Known issues
 - **Things only a real phone can check:** the daily game's blurred trailer moment on an iPhone (never played on a real one), "Share your result" → Share image, iPhone sound from game to game in Discover (20c2ca9d, unconfirmed), and paused YouTube trailers showing YouTube's "More videos" panel (a dark fade was offered, not answered).

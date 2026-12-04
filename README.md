@@ -13,6 +13,7 @@
   <a href="https://imgm.app"><img alt="Live at imgm.app" src="https://img.shields.io/badge/live-imgm.app-c6eb4e?style=for-the-badge&labelColor=100f0d"></a>
   <img alt="Public beta" src="https://img.shields.io/badge/status-public%20beta-e2b65e?style=for-the-badge&labelColor=100f0d">
   <a href="LICENSE.md"><img alt="License: PolyForm Noncommercial" src="https://img.shields.io/badge/license-PolyForm%20NC-b276d6?style=for-the-badge&labelColor=100f0d"></a>
+  <a href="https://github.com/Maorophir/imgm.app/actions/workflows/imgm-ai-tests.yml"><img alt="Play Next tests" src="https://img.shields.io/github/actions/workflow/status/Maorophir/imgm.app/imgm-ai-tests.yml?branch=main&style=for-the-badge&label=tests&labelColor=100f0d"></a>
 </p>
 
 <p align="center">
