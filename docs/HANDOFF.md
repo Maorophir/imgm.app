@@ -1,9 +1,9 @@
-# Handoff (2026-11-18: the Gemini model migration is pending; continue on either machine)
+# Handoff (2026-12-04: automated tests released; the Gemini model migration is pending; continue on either machine)
 
 Read `.claude/CLAUDE.md` first: it explains how everything works. This file says where things stand.
 
 ## Where things are
-- **Live:** `main` = **6f69bdc0** (2026-11-07, Vercel + Render). Cloud Run **`imgm-ai-00017`** (built by the trigger from 6f69bdc0). `development` = main + docs only.
+- **Live:** `main` = **631c1a77** (2026-12-04: the imgm-ai tests, GitHub Actions and the README's tests badge; the site's code is as of 2fd46ef9). Cloud Run **`imgm-ai-00018`** (built by the trigger from 631c1a77; the image is unchanged in substance, pytest is dev-only). `development` = main + docs only.
 - The site is a public beta. **Play Next**, **Discover** and the **daily Guess the game** are open to every player. The user is getting ready to post IMGM on LinkedIn (drafts below).
 - **Done by the user (2026-11-06/07):** made themselves admin on Neon; a budget alert in Google Cloud; the `GRANT SELECT` on the Steam tables for the AI's read-only Neon user (see CLAUDE.md → Architecture).
 - **The privacy notice question is closed:** the user chose no bell line about the 2026-11-05 Privacy Policy changes ("only close friends use it so far").
@@ -31,8 +31,9 @@ cd imgm-ai && uv sync                                           # nothing new si
 - No new `.env` values. Locally the AI service uses the full-access database user, so permission problems like 2026-11-07's only show in production (CLAUDE.md → Architecture).
 - Playwright's browser: `chromium_headless_shell-1243` on the laptop, `1248` on the desktop.
 
-## In progress
-- **Automated tests for Play Next's check** (2026-12-04, merged into `development`, not on `main` yet): 60 pytest tests in `imgm-ai/tests/` and a GitHub Actions workflow (CLAUDE.md → Commands); the first run on GitHub passed. The README's "tests" badge (shields.io, Noir colours) reads `main`'s runs, so it shows no status until the next release. Optional, the user's: add `imgm-ai/tests/**` to the Cloud Build trigger's ignored files (a test-only change on `main` would otherwise rebuild Cloud Run).
+## Automated tests (released 2026-12-04)
+- 60 pytest tests for Play Next's check in `imgm-ai/tests/`, run by GitHub Actions on every push or PR that changes `imgm-ai/` (CLAUDE.md → Commands). Passing on the feature branch, `development` and `main`; the README's tests badge reads `main`.
+- The Cloud Build trigger now ignores `imgm-ai/tests/**` as well as `evals/**` (CLAUDE.md → Releasing). Deploys don't wait for the tests: they're a signal, not a gate. Ideas if that should change: a Test step in the trigger before Build, or a required status check on `main`.
 
 ## Known issues
 - **Things only a real phone can check:** the daily game's blurred trailer moment on an iPhone (never played on a real one), "Share your result" → Share image, iPhone sound from game to game in Discover (20c2ca9d, unconfirmed), and paused YouTube trailers showing YouTube's "More videos" panel (a dark fade was offered, not answered).
