@@ -34,4 +34,8 @@ build-backend = "uv_build"
 dev = [
     "black>=26.5.1",
     "isort>=9.0.2",
+    "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
