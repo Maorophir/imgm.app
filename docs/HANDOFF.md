@@ -31,6 +31,9 @@ cd imgm-ai && uv sync                                           # nothing new si
 - No new `.env` values. Locally the AI service uses the full-access database user, so permission problems like 2026-11-07's only show in production (CLAUDE.md → Architecture).
 - Playwright's browser: `chromium_headless_shell-1243` on the laptop, `1248` on the desktop.
 
+## In progress
+- **Automated tests for Play Next's check** (2026-12-04, branch `feature/imgm-ai-tests`): 60 pytest tests in `imgm-ai/tests/` and a GitHub Actions workflow (CLAUDE.md → Commands). Next: push the branch and watch the first run on GitHub's Actions tab, merge into `development`. Optional: add `imgm-ai/tests/**` to the Cloud Build trigger's ignored files (a test-only change on `main` would otherwise rebuild Cloud Run), a README badge.
+
 ## Known issues
 - **Things only a real phone can check:** the daily game's blurred trailer moment on an iPhone (never played on a real one), "Share your result" → Share image, iPhone sound from game to game in Discover (20c2ca9d, unconfirmed), and paused YouTube trailers showing YouTube's "More videos" panel (a dark fade was offered, not answered).
 - **Steam login** fails now and then (Steam's firewall turns Render's address away; the check is tried 3 times). Email and Google sign-up are the reliable paths.

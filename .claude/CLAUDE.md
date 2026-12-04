@@ -90,6 +90,7 @@ IMGM ("I Am Gaming") is a game review site. Reviews are quick "quests" with loot
 - Client: `npm run lint`, `npx vite build` in `imgm-client`.
   - Lint has one old, known error (react-refresh in `SentimentBadge.jsx`). It isn't a blocker.
 - Server: there are no tests. Check syntax with `node --check <file>`.
+- **imgm-ai tests** (added 2026-12-04): `uv run pytest` from `imgm-ai/` (60 tests, ~2s). `tests/test_check_answer.py` runs `check_answer()` on hand-written answers (the DB reads swapped by `monkeypatch` on `nodes.`); `tests/test_rules.py` has a table per small rule and a contract test that the check reads what `format_search_result` writes. No model, search or database: `tests/conftest.py` sets placeholder settings. GitHub Actions (`.github/workflows/imgm-ai-tests.yml`) runs them on every push or PR that changes `imgm-ai/`; no secrets. A new rule in `check_answer()` gets a test. `evals/jev_screen.py` is an eval (paid TypeSafe calls), not part of it.
 - New migration: `docker exec imgm-server npx prisma migrate dev --name <name>`.
   - The files are created as root. Before git can touch them, run `docker exec imgm-server chown -R <uid>:<gid> prisma/migrations/<dir>`.
 - Agent traces without the web page: `uv run python -c ...` with `graph.invoke(new_turn(question), {"configurable": {"thread_id": ...}})`.
