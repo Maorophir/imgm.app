@@ -8,6 +8,8 @@ import os
 import re
 import time
 import unicodedata
+from datetime import datetime
+from uuid import uuid4
 
 from langchain_ollama import ChatOllama
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
@@ -252,7 +254,28 @@ def call_model(state: RecommenderState) -> dict:
         prompt += OUT_OF_BUDGET
     chosen = writer if spent else model  # no tools once the budget is spent
     response = chosen.invoke([SystemMessage(prompt)] + model_context(state["messages"]))
+    response = with_web_search(response, state["messages"])
     return {"messages": [response]}  # just the new message: add_messages appends it
+
+
+def with_web_search(response: AIMessage, messages: list) -> AIMessage:
+    """Every answer starts from the web: the model's memory stops in early 2026, and when it
+    skips searching it calls released games "upcoming" and misses the new ones.
+
+    The prompt asks for search_web in the first round; this enforces it. When the model's
+    first round of lookups leaves it out, a search is added to that round, made from the
+    player's question and the year (the model's own query is better, so it's only a backup).
+    A reply without lookups is left alone: it isn't a lookup round.
+    """
+    turn = current_turn(messages)
+    looked_up = any(isinstance(m, AIMessage) and m.tool_calls for m in turn)
+    calls = response.tool_calls
+    if looked_up or not calls or any(c["name"] == "search_web" for c in calls):
+        return response
+    query = f"{turn[0].text} best games {datetime.now().year}"
+    log.info("Play Next: no web search in the first round, added one: %r", query)
+    search = {"name": "search_web", "args": {"query": query}, "id": f"web-{uuid4().hex[:12]}", "type": "tool_call"}
+    return response.model_copy(update={"tool_calls": [*calls, search]})
 
 
 def seconds_into_answer(state: RecommenderState) -> float:

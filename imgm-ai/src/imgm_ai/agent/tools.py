@@ -372,10 +372,11 @@ def format_web_result(result: dict) -> str:
 
 @tool
 def search_web(query: str, messages: Annotated[list, InjectedState("messages")]) -> str:
-    """Search trusted gaming sites (Wikipedia, IGN, Metacritic...) on the web. Use it for
-    what your knowledge and the other tools may miss: a game's sequels or series, recent
-    releases, "games like X" ideas, or current facts. Results are only hints: confirm every
-    game you want to recommend with search_games. At most 2 web searches per answer."""
+    """Search trusted gaming sites (Wikipedia, IGN, Metacritic...) on the web: what's out
+    now, recent releases, a game's sequels or series, "games like X" ideas, current facts.
+    Call it in your first turn on every request (your knowledge stops in early 2026), with
+    a query that names what the player wants and the year. Results are only hints: confirm
+    every game you want to recommend with search_games. At most 2 web searches per answer."""
     # Enforced here, not just asked for in the prompt: each search costs a credit
     used = sum(
         1
