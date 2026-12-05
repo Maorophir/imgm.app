@@ -43,6 +43,37 @@ def test_the_check_reads_what_search_games_writes():
     assert is_little_known(line)  # 3 ratings, not hyped
 
 
+# Release dates: (IGDB's date, the note the line ends with). Far-off dates keep it true every year.
+@pytest.mark.parametrize(
+    "release, note",
+    [
+        ("2020-09-17", None),  # out: no note, the model should treat it as released
+        ("2099-03-01", "not out yet (due 2099-03-01)"),
+        ("2099-12-31", "not out yet (due 2099)"),  # a year-only date, not "31 December"
+        (None, None),  # no date at all: no claim either way (and the "(?)" isn't in the title)
+    ],
+)
+def test_search_line_marks_games_not_out_yet(release, note):
+    line = format_search_result(
+        {
+            "id": 52189,
+            "title": "Grand Theft Auto VI",
+            "releaseDate": release,
+            "developer": "Rockstar North",
+            "platforms": ["PlayStation 5", "Xbox Series X|S"],
+            "genres": ["Adventure"],
+            "timeToBeat": {"normal": 50},
+            "ratingCount": 40,
+            "hypes": 900,
+        }
+    )
+    assert line.endswith(f"· {note}") if note else "not out yet" not in line
+    # The note goes at the end, so the check still reads the line as before
+    assert line_title(line) == "Grand Theft Auto VI"
+    assert game_platforms(line) == {"PlayStation 5", "Xbox Series X|S"}
+    assert game_hours(line) == 50
+
+
 @pytest.mark.parametrize(
     "a, b, same",
     [

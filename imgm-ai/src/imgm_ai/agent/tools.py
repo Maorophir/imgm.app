@@ -7,6 +7,7 @@ config (RunnableConfig), which the model can't see or change.
 """
 
 import logging
+from datetime import date
 from typing import Annotated
 from urllib.parse import urlparse
 
@@ -239,13 +240,18 @@ def length_text(time_to_beat: dict | None) -> str:
 def format_search_result(game: dict) -> str:
     """→ "- [id 113112] Hades (2020) · Supergiant Games · PC, Switch · Roguelike · about 22h to beat · 1043 IGDB ratings · rated 9/10 by 1 IMGM player\" """
     year = game["releaseDate"][:4] if game.get("releaseDate") else "?"
+    # The model's memory stops in early 2026: mark the games that aren't out yet (all the
+    # others are), at the END of the line, because the check reads platforms as the 3rd part.
+    release = (game.get("releaseDate") or "")[:10]
+    due = release[:4] if release.endswith("-12-31") else release  # IGDB dates a year-only game 31 Dec
+    coming = f" · not out yet (due {due})" if release > date.today().isoformat() else ""
     imgm = game.get("ratings", {}).get("imgm")
     rating = imgm_rating_text(imgm, game.get("reviewCount", 0))
     platforms = ", ".join(game["platforms"])
     genres = ", ".join(game["genres"][:2])
     length = length_text(game.get("timeToBeat"))
     popularity = popularity_text(game.get("ratingCount", 0), game.get("hypes", 0))
-    return f"- [id {game['id']}] {game['title']} ({year}) · {game.get('developer') or '?'} · {platforms} · {genres} · {length} · {popularity} · {rating}"
+    return f"- [id {game['id']}] {game['title']} ({year}) · {game.get('developer') or '?'} · {platforms} · {genres} · {length} · {popularity} · {rating}{coming}"
 
 
 @tool

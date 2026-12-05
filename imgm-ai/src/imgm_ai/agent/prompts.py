@@ -7,6 +7,9 @@ The player's answers are filled into <player_answers>, and the games they reject
 into <not_for_me>, on every model call.
 """
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from imgm_ai.agent.state import GAME_LENGTH_TEXT, Preferences, RejectedGame
 
 SYSTEM_PROMPT = """<identity>
@@ -274,12 +277,24 @@ def format_rejected(rejected: list[RejectedGame]) -> str:
     )
 
 
+def today_note() -> str:
+    """Today's date for the model. Its memory stops around March 2026 (Gemini 3.8 Flash and
+    4 Hydrogen both say so), so without it games out since then sound 'not released yet'."""
+    today = datetime.now(ZoneInfo("Asia/Jerusalem")).strftime("%-d %B %Y")
+    return (
+        f"\n\n<today>\nToday is {today}. Your own knowledge stops around early 2026, so many "
+        "games have come out since. For release dates, trust the tools over your memory: a game "
+        'search_games shows without "not out yet" is already out. If you\'re not sure whether '
+        "a game is out, say so instead of guessing.\n</today>"
+    )
+
+
 def build_system_prompt(prefs: Preferences, rejected: list[RejectedGame] = ()) -> str:
     """The prompt with this player's answers and rejections filled in. Built fresh for every model call."""
     return SYSTEM_PROMPT.format(
         player_answers=format_preferences(prefs),
         rejected_games=format_rejected(list(rejected)),
-    )
+    ) + today_note()
 
 
 # Used by the screen node, before the agent: is this message for Play Next at all?
