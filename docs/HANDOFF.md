@@ -49,7 +49,7 @@ The user's report: Play Next said GTA VI isn't out (it came out 2026-11-19). The
 - **Right after a release, one Discover feed loses its Steam trailers for ~5 minutes** (Steam refuses the first lookup after Render restarts; the 5-minute retry fixes it).
 - **Two cards never show First Edition:** the one that pops after a one-tap score in Discover, and the Steam library's rated cards.
 - **After Sort**, the model sometimes makes a new game the Best Pick (the kept picks' order isn't checked in code).
-- **LangSmith:** reading traces (`list_runs`, `read_run`) uses `POST /runs/query`, which stops working on 2027-01-31. Sending traces isn't affected. Before reading traces after that date, update the library (`uv lock --upgrade-package langsmith` in `imgm-ai`); as of 2026-11-07 even 0.14.17 still uses it.
+- **LangSmith:** reading traces now uses the async `client.runs.query()` / `client.runs.retrieve()` (how: CLAUDE.md, "Reading LangSmith traces"). The old `list_runs` / `read_run` call `POST /runs/query`, which starts failing on 2027-01-11; LangSmith flagged the debugging key for it on 2026-12-17. Nothing in the repo calls it, and sending traces isn't affected.
 - **Resend's free plan** sends 100 emails a day: a busy sign-up day could hit it (the user was asked to check their plan).
 - **Old saved chats** keep a wrong "0 reviews" in their data; the badge hides a 0 count. Shared Steam games older than two weeks can't be fetched.
 
