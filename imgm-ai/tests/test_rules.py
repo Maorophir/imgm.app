@@ -7,9 +7,11 @@ format, the check would quietly stop enforcing those rules. This test fails inst
 """
 
 import pytest
+from langchain_core.messages import AIMessage, HumanMessage
 
 from imgm_ai.agent.nodes import (
     fix_game_ids,
+    with_web_search,
     game_hours,
     game_platforms,
     is_little_known,
@@ -41,6 +43,37 @@ def test_the_check_reads_what_search_games_writes():
     assert game_hours(line) == 22.5
     assert game_platforms(line) == {"PC", "Nintendo Switch"}
     assert is_little_known(line)  # 3 ratings, not hyped
+
+
+# Release dates: (IGDB's date, the note the line ends with). Far-off dates keep it true every year.
+@pytest.mark.parametrize(
+    "release, note",
+    [
+        ("2020-09-17", None),  # out: no note, the model should treat it as released
+        ("2099-03-01", "not out yet (due 2099-03-01)"),
+        ("2099-12-31", "not out yet (due 2099)"),  # a year-only date, not "31 December"
+        (None, None),  # no date at all: no claim either way (and the "(?)" isn't in the title)
+    ],
+)
+def test_search_line_marks_games_not_out_yet(release, note):
+    line = format_search_result(
+        {
+            "id": 52189,
+            "title": "Grand Theft Auto VI",
+            "releaseDate": release,
+            "developer": "Rockstar North",
+            "platforms": ["PlayStation 5", "Xbox Series X|S"],
+            "genres": ["Adventure"],
+            "timeToBeat": {"normal": 50},
+            "ratingCount": 40,
+            "hypes": 900,
+        }
+    )
+    assert line.endswith(f"· {note}") if note else "not out yet" not in line
+    # The note goes at the end, so the check still reads the line as before
+    assert line_title(line) == "Grand Theft Auto VI"
+    assert game_platforms(line) == {"PlayStation 5", "Xbox Series X|S"}
+    assert game_hours(line) == 50
 
 
 @pytest.mark.parametrize(
@@ -109,6 +142,31 @@ def test_steam_may_suggest(minutes, steam, hours_to_beat, ok):
 @pytest.mark.parametrize("minutes, text", [(20, "20 min"), (90, "1.5h"), (600, "10h"), (3600, "60h")])
 def test_hours_text(minutes, text):
     assert hours_text(minutes) == text
+
+
+def lookup(*names: str) -> AIMessage:
+    """A model reply that calls these tools."""
+    return AIMessage(content="", tool_calls=[{"name": n, "args": {}, "id": f"call-{n}"} for n in names])
+
+
+QUESTION = HumanMessage(content="co-op games for PS5")
+
+
+@pytest.mark.parametrize(
+    "earlier, reply, web_searches",
+    [
+        ([], lookup("get_my_taste", "get_my_steam_games"), 1),  # first round, no web: one is added
+        ([], lookup("get_my_taste", "search_web"), 1),  # the model searched: left alone
+        ([lookup("get_my_taste")], lookup("search_games"), 0),  # a later round: left alone
+        ([], AIMessage(content="Hi!"), 0),  # no lookups at all: left alone
+    ],
+)
+def test_every_answer_starts_with_a_web_search(earlier, reply, web_searches):
+    calls = with_web_search(reply, [QUESTION, *earlier]).tool_calls
+    assert [c["name"] for c in calls].count("search_web") == web_searches
+    added = [c for c in calls if c["id"].startswith("web-")]
+    if added:  # the backup query: the player's own words and the year
+        assert added[0]["args"]["query"].startswith("co-op games for PS5 best games 20")
 
 
 def test_fix_game_ids_repairs_an_id_the_title_settles():

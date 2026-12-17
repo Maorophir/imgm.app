@@ -7,6 +7,7 @@ config (RunnableConfig), which the model can't see or change.
 """
 
 import logging
+from datetime import date
 from typing import Annotated
 from urllib.parse import urlparse
 
@@ -239,13 +240,18 @@ def length_text(time_to_beat: dict | None) -> str:
 def format_search_result(game: dict) -> str:
     """→ "- [id 113112] Hades (2020) · Supergiant Games · PC, Switch · Roguelike · about 22h to beat · 1043 IGDB ratings · rated 9/10 by 1 IMGM player\" """
     year = game["releaseDate"][:4] if game.get("releaseDate") else "?"
+    # The model's memory stops in early 2026: mark the games that aren't out yet (all the
+    # others are), at the END of the line, because the check reads platforms as the 3rd part.
+    release = (game.get("releaseDate") or "")[:10]
+    due = release[:4] if release.endswith("-12-31") else release  # IGDB dates a year-only game 31 Dec
+    coming = f" · not out yet (due {due})" if release > date.today().isoformat() else ""
     imgm = game.get("ratings", {}).get("imgm")
     rating = imgm_rating_text(imgm, game.get("reviewCount", 0))
     platforms = ", ".join(game["platforms"])
     genres = ", ".join(game["genres"][:2])
     length = length_text(game.get("timeToBeat"))
     popularity = popularity_text(game.get("ratingCount", 0), game.get("hypes", 0))
-    return f"- [id {game['id']}] {game['title']} ({year}) · {game.get('developer') or '?'} · {platforms} · {genres} · {length} · {popularity} · {rating}"
+    return f"- [id {game['id']}] {game['title']} ({year}) · {game.get('developer') or '?'} · {platforms} · {genres} · {length} · {popularity} · {rating}{coming}"
 
 
 @tool
@@ -366,10 +372,11 @@ def format_web_result(result: dict) -> str:
 
 @tool
 def search_web(query: str, messages: Annotated[list, InjectedState("messages")]) -> str:
-    """Search trusted gaming sites (Wikipedia, IGN, Metacritic...) on the web. Use it for
-    what your knowledge and the other tools may miss: a game's sequels or series, recent
-    releases, "games like X" ideas, or current facts. Results are only hints: confirm every
-    game you want to recommend with search_games. At most 2 web searches per answer."""
+    """Search trusted gaming sites (Wikipedia, IGN, Metacritic...) on the web: what's out
+    now, recent releases, a game's sequels or series, "games like X" ideas, current facts.
+    Call it in your first turn on every request (your knowledge stops in early 2026), with
+    a query that names what the player wants and the year. Results are only hints: confirm
+    every game you want to recommend with search_games. At most 2 web searches per answer."""
     # Enforced here, not just asked for in the prompt: each search costs a credit
     used = sum(
         1
