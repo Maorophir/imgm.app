@@ -35,10 +35,9 @@ from imgm_ai.models.llm import get_model
 # Created once, and told which tools exist. Without bind_tools the model
 # can't ask for them.
 model = get_model(lambda m: m.bind_tools(TOOLS))
-# The same model with the tools switched off (tool_choice="none"): once an answer's
-# budget is spent, it must write with what it has. The tools stay declared, because
-# the conversation already contains tool calls.
-writer = get_model(lambda m: m.bind_tools(TOOLS, tool_choice="none"))
+# The same model with NO tools, for writing once an answer's lookups are over (see
+# write_without_tools: switching the tools off with tool_choice="none" didn't hold)
+plain_model = get_model()
 
 log = logging.getLogger("imgm_ai.agent")
 
@@ -226,8 +225,6 @@ def route_after_screen(state: RecommenderState) -> str:
 CHAT_TOOLS = [get_release_date, search_web]
 CHAT_TOOLS_NODE = "chat_tools"
 chatter = get_model(lambda m: m.bind_tools(CHAT_TOOLS))
-# After one round of searching it must answer: the tool stays declared, but can't be called
-chat_writer = get_model(lambda m: m.bind_tools(CHAT_TOOLS, tool_choice="none"))
 CHAT_REPLY = "chat_reply"  # names the chat node's answers
 
 
@@ -239,12 +236,14 @@ def chat_reply(state: RecommenderState) -> dict:
     any picks ("hi!"), it answers and asks what they'd like to play (FIRST_CHAT_PROMPT).
     """
     prompt = CHAT_PROMPT if searched_before(state["messages"]) else FIRST_CHAT_PROMPT
-    # One search round at most, then answer (keeps a chat fast and the web credits bounded)
-    searched = any(isinstance(m, ToolMessage) for m in current_turn(state["messages"]))
-    chosen = chat_writer if searched else chatter
-    response = chosen.invoke([SystemMessage(content=prompt + today_note())] + model_context(state["messages"]))
-    if response.tool_calls:
-        return {"messages": [response]}  # search first: the graph runs it, then comes back here
+    system = prompt + today_note()
+    # One lookup round at most, then answer (keeps a chat fast and the web credits bounded)
+    if any(isinstance(m, ToolMessage) for m in current_turn(state["messages"])):
+        response = write_without_tools(system, state["messages"])
+    else:
+        response = chatter.invoke([SystemMessage(content=system)] + model_context(state["messages"]))
+        if response.tool_calls:
+            return {"messages": [response]}  # look up first: the graph runs it, then comes back here
     return {"messages": [AIMessage(content=response.text, name=CHAT_REPLY, id=response.id)]}
 
 
@@ -259,13 +258,45 @@ def call_model(state: RecommenderState) -> dict:
     prompt = build_system_prompt(
         state.get("preferences", {}), state.get("rejected", [])
     )
-    spent = out_of_budget(state)
-    if spent:
-        prompt += OUT_OF_BUDGET
-    chosen = writer if spent else model  # no tools once the budget is spent
-    response = chosen.invoke([SystemMessage(prompt)] + model_context(state["messages"]))
-    response = with_web_search(response, state["messages"])
+    if out_of_budget(state):  # no more lookups: the answer, written with what it has
+        response = write_without_tools(prompt + OUT_OF_BUDGET, state["messages"])
+    else:
+        response = model.invoke([SystemMessage(prompt)] + model_context(state["messages"]))
+        response = with_web_search(response, state["messages"])
     return {"messages": [response]}  # just the new message: add_messages appends it
+
+
+def write_without_tools(system: str, messages: list) -> AIMessage:
+    """An answer with no more lookups, from what this turn already looked up.
+
+    Switching the tools off (tool_choice="none") isn't enough: Vertex's Gemini ignores it
+    once the conversation has tool calls, and keeps looking things up (found 2026-12-18,
+    3 of 3 in a test). So this model has no tools at all, and sees no tool calls to copy:
+    the lookups' results come as plain text in the system prompt. Only the model's input
+    changes; the state keeps every real result, which the check reads.
+    """
+    looked_up = "\n\n".join(
+        f"{m.name}:\n{m.text}" for m in current_turn(messages) if isinstance(m, ToolMessage)
+    )
+    plain = [
+        m
+        for m in model_context(messages)
+        if not isinstance(m, ToolMessage) and not (isinstance(m, AIMessage) and m.tool_calls)
+    ]
+    # Said outright: the prompt names the tools, and Gemini 3.6 Flash, given none, tried to
+    # call one anyway (an empty answer, finish reason MALFORMED_FUNCTION_CALL, 3 of 3)
+    system += (
+        f"\n\n<what_you_looked_up>\n{looked_up}\n</what_you_looked_up>"
+        "\n\n<lookups_done>Your lookups for this answer are over and you have no tools now. "
+        "Don't try to look anything up: answer in words, from what you looked up above and "
+        "what you know.</lookups_done>"
+    )
+    for _ in range(2):  # an empty answer gets one more try: the player must get words
+        response = plain_model.invoke([SystemMessage(system)] + plain)
+        if response.text.strip():
+            break
+        log.warning("Play Next: the writer answered nothing (%s)", response.response_metadata.get("finish_reason"))
+    return response
 
 
 def with_web_search(response: AIMessage, messages: list) -> AIMessage:
