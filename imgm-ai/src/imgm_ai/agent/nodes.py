@@ -283,8 +283,20 @@ def write_without_tools(system: str, messages: list) -> AIMessage:
         for m in model_context(messages)
         if not isinstance(m, ToolMessage) and not (isinstance(m, AIMessage) and m.tool_calls)
     ]
-    system += f"\n\n<what_you_looked_up>\n{looked_up}\n</what_you_looked_up>"
-    return plain_model.invoke([SystemMessage(system)] + plain)
+    # Said outright: the prompt names the tools, and Gemini 3.6 Flash, given none, tried to
+    # call one anyway (an empty answer, finish reason MALFORMED_FUNCTION_CALL, 3 of 3)
+    system += (
+        f"\n\n<what_you_looked_up>\n{looked_up}\n</what_you_looked_up>"
+        "\n\n<lookups_done>Your lookups for this answer are over and you have no tools now. "
+        "Don't try to look anything up: answer in words, from what you looked up above and "
+        "what you know.</lookups_done>"
+    )
+    for _ in range(2):  # an empty answer gets one more try: the player must get words
+        response = plain_model.invoke([SystemMessage(system)] + plain)
+        if response.text.strip():
+            break
+        log.warning("Play Next: the writer answered nothing (%s)", response.response_metadata.get("finish_reason"))
+    return response
 
 
 def with_web_search(response: AIMessage, messages: list) -> AIMessage:

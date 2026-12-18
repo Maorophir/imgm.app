@@ -249,3 +249,9 @@ def test_an_answer_past_its_time_is_written_without_tools(monkeypatch):
     reply = nodes.call_model(state)["messages"][0]
     assert reply.text.startswith("It's out") and not reply.tool_calls
     assert "<budget>" in plain.sent[0].content
+
+
+def test_an_empty_answer_gets_one_more_try(monkeypatch):
+    answers = iter([AIMessage(content=""), AIMessage(content="Resident Evil Requiem.")])
+    monkeypatch.setattr(nodes, "plain_model", type("Fake", (), {"invoke": lambda self, m: next(answers)})())
+    assert nodes.write_without_tools("You are Play Next.", a_lookup_round()).text == "Resident Evil Requiem."
