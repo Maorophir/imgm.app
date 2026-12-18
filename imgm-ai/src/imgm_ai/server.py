@@ -417,9 +417,16 @@ def guide_events(request: GuideRequest, user_id: str | None):
                     elif node == "check":
                         problems = update.get("check_problems", [])
                         fixing = bool(problems) and "messages" in update
+                        # The check's final cards, with the mentions and brief it cleaned (the
+                        # formatter's still had the mentions it dropped), or None: the agent
+                        # answered a question in words, and there are no picks to show
+                        if "recommendations" in update:
+                            recommendations = update["recommendations"]
+                            reply_only = recommendations is None
                         detail = (
                             f"Fixing {len(problems)} issue(s)"
                             if fixing
+                            else "No picks needed" if reply_only
                             else "All picks verified"
                         )
                         yield sse(

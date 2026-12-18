@@ -344,10 +344,24 @@ const rankSearchResults = (games, query) => {
 // IGDB stores times in seconds; we show hours with one decimal (9000 → 2.5)
 const toHours = (seconds) => (seconds ? Math.round(seconds / 360) / 10 : null);
 
+// Players' reports can be nonsense, mostly for brand-new games: GTA VI came back as 4121h
+// normally, 837h rushed and 180h for 100% (2026-12-18). Such a set says nothing, so the game
+// is treated as unreported ("length unknown"): otherwise it fails every length rule in Play
+// Next and its card shows 4121h. Real lengths go rushed ≤ normal ≤ 100% (a little slack for
+// games with few reports), and no game takes 1000h to beat.
+const MAX_HOURS_TO_BEAT = 1000;
+export const plausibleTimes = ({ rushed, normal, completionist }) => {
+  const known = [rushed, normal, completionist].filter((hours) => hours != null);
+  return (
+    known.every((hours) => hours <= MAX_HOURS_TO_BEAT) &&
+    known.every((hours, i) => i === 0 || hours >= known[i - 1] * 0.9)
+  );
+};
+
 /**
  * How long games take to beat, from IGDB players' reports, for many games in ONE
  * request: Map id → { normal, rushed, completionist, reports } (hours). Games nobody
- * has reported are simply missing from the map.
+ * has reported, or whose reports make no sense (plausibleTimes), are missing from the map.
  */
 export const getTimesToBeat = async (ids) => {
   if (ids.length === 0) return new Map();
@@ -356,10 +370,12 @@ export const getTimesToBeat = async (ids) => {
     `fields game_id, hastily, normally, completely, count; where game_id = (${ids.join(',')}); limit ${ids.length};`
   );
   return new Map(
-    rows.map((row) => [
-      row.game_id,
-      { normal: toHours(row.normally), rushed: toHours(row.hastily), completionist: toHours(row.completely), reports: row.count ?? 0 },
-    ])
+    rows
+      .map((row) => [
+        row.game_id,
+        { normal: toHours(row.normally), rushed: toHours(row.hastily), completionist: toHours(row.completely), reports: row.count ?? 0 },
+      ])
+      .filter(([, times]) => plausibleTimes(times))
   );
 };
 
