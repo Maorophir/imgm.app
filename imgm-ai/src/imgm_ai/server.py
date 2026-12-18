@@ -149,6 +149,7 @@ def step_label(call: dict) -> str:
         "get_game_profile": "Reading what IMGM players think",
         "search_web": f"Searching the web for “{query}”",
         "get_game_family": "Looking at its series and studio",
+        "get_release_date": f"Checking when {call['args'].get('title', 'it')} came out",
     }.get(call["name"], "Working")
 
 
@@ -174,6 +175,9 @@ def step_detail(tool: str, result: str) -> str:
         return "Found " + hits[0].split("] ", 1)[1].split(" · ")[0]
     if tool == "get_game_family":
         return f"Found {len(hits)} related games" if hits else "No related games found"
+    if tool == "get_release_date":
+        # "- Grand Theft Auto VI (Rockstar North): out since 2026-11-19" → "Out since 2026-11-19"
+        return hits[0].rsplit(": ", 1)[-1].capitalize() if hits else "Not in the catalog"
 
     return result.splitlines()[0] if result else "Done"
 
@@ -349,9 +353,13 @@ def guide_events(request: GuideRequest, user_id: str | None):
                         reply_only = True
                         yield sse("token", {"message_id": reply.id, "text": reply.text})
                         continue
-                    # The chat node answered a follow-up (its words came as tokens): no new picks
+                    # The chat node answered a follow-up (its words came as tokens): no new picks.
+                    # Its lookups (a release date, a web search) show in the timeline like the agent's
                     if node == "chat":
                         reply_only = True
+                        for call in update["messages"][-1].tool_calls:
+                            tools_by_call[call["id"]] = call["name"]
+                            yield sse("step", {"id": call["id"], "state": "running", "label": step_label(call)})
                         continue
                     if node == "agent":
                         reply = update["messages"][-1]
@@ -377,7 +385,7 @@ def guide_events(request: GuideRequest, user_id: str | None):
                                     "label": "Putting your 5 picks together",
                                 },
                             )
-                    elif node == "tools":
+                    elif node in ("tools", "chat_tools"):
                         for result in update["messages"]:
                             tool = tools_by_call.get(result.tool_call_id, result.name)
                             yield sse(

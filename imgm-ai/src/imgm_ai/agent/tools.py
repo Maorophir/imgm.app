@@ -292,6 +292,35 @@ def search_games(query: str, config: RunnableConfig) -> str:
     return "\n".join(format_search_result(game) for game in games)
 
 
+def release_text(game: dict) -> str:
+    """One game's release, worked out in code from IGDB's date and today's, so the model
+    never has to compare dates itself: "- Grand Theft Auto VI (Rockstar North): out since 2026-11-19"."""
+    release = (game.get("releaseDate") or "")[:10]
+    name = f"- {game['title']} ({game.get('developer') or '?'})"
+    if not release:
+        return f"{name}: no release date in the catalog"
+    if release > date.today().isoformat():
+        due = release[:4] if release.endswith("-12-31") else release  # IGDB dates a year-only game 31 Dec
+        return f"{name}: not out yet (due {due})"
+    return f"{name}: out since {release}"
+
+
+# The chat's own catalog lookup. Not search_games: those results mean "games were suggested"
+# (searched_before) and count as verified picks; a chat question about a date is neither.
+@tool
+def get_release_date(title: str, config: RunnableConfig) -> str:
+    """Look up whether a game is out, when it came out, or when it's due, in the game catalog
+    (IGDB). The catalog is current: trust its dates over your memory and over web pages."""
+    # Which player this is for (hidden from the model): Express limits searches per player
+    user_id = config.get("configurable", {}).get("user_id")
+    games = imgm_api.search_games(title, user_id)[:3]
+    if not games:
+        return f"No games found for '{title}' in the catalog. Try search_web."
+    return f"Release dates from the catalog (today is {date.today().isoformat()}):\n" + "\n".join(
+        release_text(game) for game in games
+    )
+
+
 def format_review_match(game: dict) -> str:
     """One game found through reviews, e.g. '- [id 119304] Spiritfarer: 1 matching IMGM review (rated 9). Vibes: ...'."""
     count = game["matching_reviews"]
@@ -374,8 +403,8 @@ def format_web_result(result: dict) -> str:
 def search_web(query: str, messages: Annotated[list, InjectedState("messages")]) -> str:
     """Search trusted gaming sites (Wikipedia, IGN, Metacritic...) on the web: what's out
     now, recent releases, a game's sequels or series, "games like X" ideas, current facts.
-    Call it in your first turn on every request (your knowledge stops in early 2026), with
-    a query that names what the player wants and the year. Results are only hints: confirm
+    When recommending games, call it in your first turn (your knowledge stops in early 2026),
+    with a query that names what the player wants and the year. Results are only hints: confirm
     every game you want to recommend with search_games. At most 2 web searches per answer."""
     # Enforced here, not just asked for in the prompt: each search costs a credit
     used = sum(

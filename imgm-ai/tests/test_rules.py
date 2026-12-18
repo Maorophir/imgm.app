@@ -21,7 +21,7 @@ from imgm_ai.agent.nodes import (
 )
 from imgm_ai.agent.schemas import GameCard, Recommendations
 from imgm_ai.agent.state import fits_length
-from imgm_ai.agent.tools import format_search_result, hours_text, steam_may_suggest
+from imgm_ai.agent.tools import format_search_result, hours_text, release_text, steam_may_suggest
 
 
 def test_the_check_reads_what_search_games_writes():
@@ -189,3 +189,18 @@ def test_fix_game_ids_leaves_a_title_it_cant_settle():
     )
     # No exact match: the id stays, and the check sends it back instead
     assert fix_game_ids(answer, verified).games[0].game_id == 2
+
+
+# The chat's release lookup: code compares the dates, the model only repeats the verdict
+@pytest.mark.parametrize(
+    "release, verdict",
+    [
+        ("2020-09-17", "out since 2020-09-17"),
+        ("2099-03-01", "not out yet (due 2099-03-01)"),
+        ("2099-12-31", "not out yet (due 2099)"),  # a year-only date, not "31 December"
+        (None, "no release date in the catalog"),
+    ],
+)
+def test_release_text(release, verdict):
+    line = release_text({"title": "Grand Theft Auto VI", "developer": "Rockstar North", "releaseDate": release})
+    assert line == f"- Grand Theft Auto VI (Rockstar North): {verdict}"

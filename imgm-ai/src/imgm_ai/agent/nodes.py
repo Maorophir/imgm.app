@@ -28,7 +28,7 @@ from imgm_ai.agent.state import (
     fits_length,
     is_player_question,
 )
-from imgm_ai.agent.tools import FAMILY_SECTIONS, TOOLS, hours_text, steam_may_suggest
+from imgm_ai.agent.tools import FAMILY_SECTIONS, TOOLS, get_release_date, hours_text, search_web, steam_may_suggest
 from imgm_ai.data.db import load_player_game_ids, load_steam_games
 from imgm_ai.models.llm import get_model
 
@@ -221,8 +221,13 @@ def route_after_screen(state: RecommenderState) -> str:
     return {OFF_TOPIC: END, CHAT_ROUTE: CHAT}.get(state.get("route"), AGENT)
 
 
-# The chat node: the model with NO tools, so it can only answer, never search
-chatter = get_model()
+# The chat node's tools, for facts that changed since the model's memory: release dates from
+# the catalog, anything else from the web. No search_games: it answers, it never builds a list.
+CHAT_TOOLS = [get_release_date, search_web]
+CHAT_TOOLS_NODE = "chat_tools"
+chatter = get_model(lambda m: m.bind_tools(CHAT_TOOLS))
+# After one round of searching it must answer: the tool stays declared, but can't be called
+chat_writer = get_model(lambda m: m.bind_tools(CHAT_TOOLS, tool_choice="none"))
 CHAT_REPLY = "chat_reply"  # names the chat node's answers
 
 
@@ -234,7 +239,12 @@ def chat_reply(state: RecommenderState) -> dict:
     any picks ("hi!"), it answers and asks what they'd like to play (FIRST_CHAT_PROMPT).
     """
     prompt = CHAT_PROMPT if searched_before(state["messages"]) else FIRST_CHAT_PROMPT
-    response = chatter.invoke([SystemMessage(content=prompt + today_note())] + model_context(state["messages"]))
+    # One search round at most, then answer (keeps a chat fast and the web credits bounded)
+    searched = any(isinstance(m, ToolMessage) for m in current_turn(state["messages"]))
+    chosen = chat_writer if searched else chatter
+    response = chosen.invoke([SystemMessage(content=prompt + today_note())] + model_context(state["messages"]))
+    if response.tool_calls:
+        return {"messages": [response]}  # search first: the graph runs it, then comes back here
     return {"messages": [AIMessage(content=response.text, name=CHAT_REPLY, id=response.id)]}
 
 
