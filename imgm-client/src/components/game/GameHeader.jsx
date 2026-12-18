@@ -103,10 +103,12 @@ const GameHeader = ({ game }) => {
             )}
 
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 border-t border-slate-700 pt-5">
-              {game.releaseDate && (
+              {game.releaseDate ? (
                 <Fact label={isUnreleased(game.releaseDate) ? 'Coming' : 'Released'}>
                   {new Date(game.releaseDate).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })}
                 </Fact>
+              ) : (
+                <Fact label="Coming">Date TBA</Fact>
               )}
               {game.developer && <Fact label="Developer">{game.developer}</Fact>}
               {game.publisher && <Fact label="Publisher">{game.publisher}</Fact>}
