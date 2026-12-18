@@ -527,6 +527,16 @@ def check_answer(state: RecommenderState, config: RunnableConfig) -> dict:
     """
     recommendations = state.get("recommendations")
     games = recommendations.games if recommendations else []
+    # An answer to a question, not a list: the screen sent a question of fact ("is there a
+    # game out today?") to find, and the agent answered it in words without looking up a
+    # single game. Demanding five games turned a right answer into five unrelated ones
+    # (production, 2026-12-18), so it stands as a reply, with no cards. A card button
+    # (force_find) always wants a replacement, so it never counts.
+    looked_up_games = any(
+        isinstance(m, ToolMessage) and m.name in VERIFYING_TOOLS for m in current_turn(state["messages"])
+    )
+    if not games and not looked_up_games and not state.get("force_find"):
+        return {"check_problems": [], "recommendations": None}
     verified = verified_games(state["messages"])
     user_id = config.get("configurable", {}).get("user_id")
     played = set(load_player_game_ids(user_id)) if user_id else set()

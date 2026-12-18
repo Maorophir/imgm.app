@@ -338,3 +338,32 @@ def test_past_the_deadline_the_answer_stands(check):
     late = time.time() - nodes.FIX_DEADLINE - 1
     result = check(good_answer(), reviewed=[2], started_at=late)
     assert "messages" not in result
+
+
+# An answer to a question, not a list ("is there a game out today?" sent to find by the screen)
+
+
+def answered_in_words(monkeypatch, looked_up, force_find=False):
+    """The check on an answer with no games, after a turn that did or didn't look games up."""
+    monkeypatch.setattr(nodes, "load_player_game_ids", lambda user_id: [])
+    web = ToolMessage(content="Web results: nothing big out today.", name="search_web", tool_call_id="web")
+    turn = [HumanMessage("is there a game that was released today?"), web]
+    if looked_up:
+        turn.append(search_result(CATALOG))
+    state = {"messages": turn, "recommendations": answer(), "force_find": force_find, "started_at": time.time()}
+    return nodes.check_answer(state, {"configurable": {"user_id": "player-1"}})
+
+
+def test_a_question_answered_in_words_stands(monkeypatch):
+    result = answered_in_words(monkeypatch, looked_up=False)
+    assert result == {"check_problems": [], "recommendations": None}  # no fix round, no cards
+
+
+def test_no_games_after_looking_games_up_is_still_sent_back(monkeypatch):
+    result = answered_in_words(monkeypatch, looked_up=True)
+    assert "Recommend exactly 5 games (you gave 0)." in result["check_problems"]
+
+
+def test_a_card_button_always_wants_games(monkeypatch):
+    result = answered_in_words(monkeypatch, looked_up=False, force_find=True)
+    assert "Recommend exactly 5 games (you gave 0)." in result["check_problems"]
