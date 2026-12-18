@@ -1,9 +1,9 @@
-# Handoff (2026-12-04: automated tests released; the Gemini model migration is pending; continue on either machine)
+# Handoff (2026-12-18: Play Next keeps up to date, released; the Gemini model migration is pending; continue on either machine)
 
 Read `.claude/CLAUDE.md` first: it explains how everything works. This file says where things stand.
 
 ## Where things are
-- **Live:** `main` = **631c1a77** (2026-12-04: the imgm-ai tests, GitHub Actions and the README's tests badge; the site's code is as of 2fd46ef9). Cloud Run **`imgm-ai-00018`** (built by the trigger from 631c1a77; the image is unchanged in substance, pytest is dev-only). `development` = main + docs only.
+- **Live:** `main` = **674829fd** (2026-12-18: Play Next keeps up to date: today's date in every prompt, a web search first in every find answer, the chat's lookups (`get_release_date`, `search_web`), the tool-free writer; only `imgm-ai/` and docs changed, the site's code is as of 2fd46ef9). Cloud Run **`imgm-ai-00020-xjr`** (built by the trigger from 674829fd, no errors in its first minutes). Before it: 631c1a77 (2026-12-04, the tests). `development` = main.
 - The site is a public beta. **Play Next**, **Discover** and the **daily Guess the game** are open to every player. The user is getting ready to post IMGM on LinkedIn (drafts below).
 - **Done by the user (2026-11-06/07):** made themselves admin on Neon; a budget alert in Google Cloud; the `GRANT SELECT` on the Steam tables for the AI's read-only Neon user (see CLAUDE.md → Architecture).
 - **The privacy notice question is closed:** the user chose no bell line about the 2026-11-05 Privacy Policy changes ("only close friends use it so far").
@@ -35,7 +35,7 @@ cd imgm-ai && uv sync                                           # nothing new si
 - 60 pytest tests for Play Next's check in `imgm-ai/tests/`, run by GitHub Actions on every push or PR that changes `imgm-ai/` (CLAUDE.md → Commands). Passing on the feature branch, `development` and `main`; the README's tests badge reads `main`.
 - The Cloud Build trigger now ignores `imgm-ai/tests/**` as well as `evals/**` (CLAUDE.md → Releasing). Deploys don't wait for the tests: they're a signal, not a gate. Ideas if that should change: a Test step in the trigger before Build, or a required status check on `main`.
 
-## Play Next keeps up to date (feature/play-next-fresh 2026-12-05 + feature/chat-web-search 2026-12-18, merged into development, NOT released)
+## Play Next keeps up to date (feature/play-next-fresh 2026-12-05 + feature/chat-web-search 2026-12-18, released 2026-12-18 in 674829fd)
 The user's report: Play Next said GTA VI isn't out (it came out 2026-11-19). The model's memory stops in March 2026 and nothing told it today's date. The user's plan: **search the web first, then verify with the catalog and reviews** (they turned down putting recent releases in every prompt).
 - Done: today's date in every prompt (`today_note()`); search lines end with "not out yet (due …)"; `line_title` fix for undated games; **Step 1, a web search in every find answer** (the prompt asks for it in the first round, `with_web_search()` in `nodes.py` adds one if the model skips it; in the eval the model never skipped it).
 - **`evals/freshness.py`** (12 questions, real graph on Vertex, ~5 cents each, one at a time: Express allows 30 searches a minute per player). Before Step 1: facts 0/5, recent 3/5, control 2/2. After: recent 4/5 (horror still picked 2024 games), control 2/2, find answers ~5s slower (median ~41s → ~46s).
