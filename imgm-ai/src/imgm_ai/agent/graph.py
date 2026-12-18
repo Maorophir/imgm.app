@@ -2,7 +2,8 @@
 IMGM recommendation agent: how the nodes connect.
 
     START → screen ──off topic──► END   "I only help with games": no searching at all
-              │  └──chat──► chat ──► END   a follow-up about the picks: answered, no search
+              │  └──chat──► chat ⇄ chat_tools ──► END   a follow-up or a question: answered,
+              │                                         one web search at most, no new list
               │ find (first request, card buttons, "find others")
               ▼
             agent ⇄ tools               the reasoning loop: think, use tools, look again
@@ -22,6 +23,8 @@ from imgm_ai.agent.memory import make_checkpointer
 from imgm_ai.agent.nodes import (
     AGENT,
     CHAT,
+    CHAT_TOOLS,
+    CHAT_TOOLS_NODE,
     CHECK,
     FORMAT,
     SCREEN,
@@ -44,12 +47,15 @@ builder.add_node(CHAT, chat_reply)
 builder.add_node(AGENT, call_model)
 # ToolNode runs every requested tool and returns their ToolMessages
 builder.add_node(TOOLS_NODE, ToolNode(TOOLS))
+builder.add_node(CHAT_TOOLS_NODE, ToolNode(CHAT_TOOLS))  # the chat's web search
 builder.add_node(FORMAT, format_answer)
 builder.add_node(CHECK, check_answer)
 
 builder.add_edge(START, SCREEN)
 builder.add_conditional_edges(SCREEN, route_after_screen, [AGENT, CHAT, END])
-builder.add_edge(CHAT, END)
+# A chat that asks for a search → run it and come back; an answer → done
+builder.add_conditional_edges(CHAT, tools_condition, {"tools": CHAT_TOOLS_NODE, END: END})
+builder.add_edge(CHAT_TOOLS_NODE, CHAT)
 # Tool calls? → "tools". A finished answer → "format" (instead of END)
 builder.add_conditional_edges(
     AGENT, tools_condition, {"tools": TOOLS_NODE, END: FORMAT}
