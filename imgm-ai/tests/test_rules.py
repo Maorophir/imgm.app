@@ -7,7 +7,9 @@ format, the check would quietly stop enforcing those rules. This test fails inst
 """
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+
+from imgm_ai.agent import nodes
 
 from imgm_ai.agent.nodes import (
     fix_game_ids,
@@ -204,3 +206,46 @@ def test_fix_game_ids_leaves_a_title_it_cant_settle():
 def test_release_text(release, verdict):
     line = release_text({"title": "Grand Theft Auto VI", "developer": "Rockstar North", "releaseDate": release})
     assert line == f"- Grand Theft Auto VI (Rockstar North): {verdict}"
+
+
+class RecordingModel:
+    """A stand-in model: remembers what it was sent, answers with fixed words."""
+
+    def __init__(self):
+        self.sent = []
+
+    def invoke(self, messages):
+        self.sent = messages
+        return AIMessage(content="It's out: it came out on 19 November 2026.")
+
+
+def a_lookup_round(question="is gta 6 out yet?"):
+    """A question, the model's lookup, and the lookup's result."""
+    call = {"name": "get_release_date", "args": {"title": "GTA VI"}, "id": "c1", "type": "tool_call"}
+    return [
+        HumanMessage(content=question),
+        AIMessage(content="", tool_calls=[call]),
+        ToolMessage(content="- Grand Theft Auto VI (Rockstar North): out since 2026-11-19", name="get_release_date", tool_call_id="c1"),
+    ]
+
+
+# Vertex's Gemini ignores tool_choice="none" once it sees tool calls, so the writer must see none
+def test_writing_without_tools_shows_no_tool_calls(monkeypatch):
+    plain = RecordingModel()
+    monkeypatch.setattr(nodes, "plain_model", plain)
+    reply = nodes.write_without_tools("You are Play Next.", a_lookup_round())
+    assert reply.text.startswith("It's out")
+    assert not any(isinstance(m, ToolMessage) or getattr(m, "tool_calls", None) for m in plain.sent)
+    system, *rest = plain.sent
+    assert isinstance(system, SystemMessage) and "out since 2026-11-19" in system.content  # the result, as text
+    assert [m.content for m in rest] == ["is gta 6 out yet?"]
+
+
+def test_an_answer_past_its_time_is_written_without_tools(monkeypatch):
+    plain = RecordingModel()
+    monkeypatch.setattr(nodes, "plain_model", plain)
+    monkeypatch.setattr(nodes, "model", None)  # the model with tools must not be called
+    state = {"messages": a_lookup_round("something cozy"), "started_at": 1.0}  # long past ANSWER_DEADLINE
+    reply = nodes.call_model(state)["messages"][0]
+    assert reply.text.startswith("It's out") and not reply.tool_calls
+    assert "<budget>" in plain.sent[0].content
