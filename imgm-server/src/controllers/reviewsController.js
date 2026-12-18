@@ -3,7 +3,8 @@ import { prisma } from '../lib/db.js';
 import { getSessionUser as getUser } from '../lib/session.js';
 import { reviewSchema } from '../lib/reviewSchema.js';
 import { EMPTY_ANSWERS, reviewXp, awardBadges } from '../lib/reviewScoring.js';
-import { ensureGame } from '../services/gameStore.js';
+import { ensureGame, upsertGame } from '../services/gameStore.js';
+import { getGameDetails } from '../services/igdbService.js';
 import { findSlurField, withMaskedText } from '../lib/reviewText.js';
 import { getPlayerXp, withAuthorXp } from '../lib/playerXp.js';
 import { notifyReviewChanged } from '../lib/aiIndex.js';
@@ -191,9 +192,17 @@ export const saveReview = async (req, res) => {
 
     // A game that isn't out yet can't get a new review (its pages offer Add to Backlog
     // instead, imgm-client/src/lib/release.js). Editing one written before is still fine.
-    if (game.releaseDate && new Date(game.releaseDate) > new Date()) {
+    // No release date at all counts as not out (a game just revealed); a copy we saved
+    // with no date is checked on IGDB first, as it may have one by now.
+    const notOut = (date) => !date || new Date(date) > new Date();
+    if (notOut(game.releaseDate)) {
       const reviewed = await prisma.review.count({ where: { userId: user.id, gameId } });
-      if (!reviewed) {
+      let releaseDate = game.releaseDate;
+      if (!reviewed && !releaseDate) {
+        const fresh = await getGameDetails(gameId).catch(() => null); // IGDB down: keep ours
+        if (fresh) releaseDate = (await upsertGame(fresh)).releaseDate;
+      }
+      if (!reviewed && notOut(releaseDate)) {
         return res.status(400).json({ error: `You can rate ${game.title} once it's out.` });
       }
     }

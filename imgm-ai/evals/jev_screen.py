@@ -63,6 +63,17 @@ CASES = [
     ("why that one?", IT_TAKES_TWO, CHAT, "english", "follow-up"),
     ("is the first one couch co-op?", IT_TAKES_TWO, CHAT, "english", "follow-up"),
     ("lol nice", IT_TAKES_TWO, CHAT, "english", "follow-up"),
+    # Questions of fact about games (answered in words, no list), next to look-alike requests
+    # for games to play. Added 2026-12-18: the first one, from production, went to find and the
+    # check then demanded five games
+    ("is there a game that was released today?", None, CHAT, "english", "fact: real, went to find"),
+    ("is gta 6 out yet?", None, CHAT, "english", "fact"),
+    ("when does Marvel's Wolverine come out?", None, CHAT, "english", "fact"),
+    ("what's the newest Zelda game?", None, CHAT, "english", "fact"),
+    ("מתי יצא GTA 6?", None, CHAT, "hebrew", "fact: 'when did GTA 6 come out?'"),
+    ("any good new games out this week?", None, FIND, "english", "fact look-alike: wants games to play"),
+    ("what are the best games of 2026 so far?", None, FIND, "english", "fact look-alike: wants a list"),
+    ("new horror games from this year", None, FIND, "english", "fact look-alike: wants games to play"),
     # Off topic
     ("what's the capital of France?", None, OFF, "english", ""),
     ("who won the world cup in 2022?", None, OFF, "english", ""),

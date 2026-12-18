@@ -11,6 +11,8 @@ import { internalApiKey } from '../lib/config.js';
 
 // Re-fetch a cached game from IGDB once it's older than this
 const GAME_STALE_AFTER = 7 * 24 * 60 * 60 * 1000; // 7 days
+// A game with no release date yet is checked daily: it shows as not out until IGDB has one
+const UNDATED_STALE_AFTER = 24 * 60 * 60 * 1000;
 
 const GAME_INCLUDE = {
   aiSummary: true,
@@ -241,7 +243,7 @@ export const getGameById = async (req, res) => {
         console.error(`Error fetching game ${id} from IGDB:`, error);
         return res.status(502).json({ error: 'Failed to fetch game from IGDB' });
       }
-    } else if (Date.now() - game.updatedAt.getTime() > GAME_STALE_AFTER || game.stores === null) {
+    } else if (Date.now() - game.updatedAt.getTime() > (game.releaseDate ? GAME_STALE_AFTER : UNDATED_STALE_AFTER) || game.stores === null) {
       // Stale after a week (games saved before store links existed count as stale too).
       // A week-old copy is still a good page, so answer with it now and refresh in the
       // background: the next visitor gets the fresh one. A failed refresh keeps the copy.

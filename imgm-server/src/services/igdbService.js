@@ -69,7 +69,7 @@ const endTurn = () => {
   nextTurns();
 };
 
-const GAME_FIELDS = `fields name, slug, summary, first_release_date, cover.image_id,
+const GAME_FIELDS = `fields name, slug, summary, first_release_date, release_dates.date, cover.image_id,
   artworks.image_id, artworks.artwork_type, artworks.alpha_channel, artworks.width, artworks.height,
   screenshots.image_id, genres.name, platforms.name, videos.video_id, videos.name,
   involved_companies.developer, involved_companies.publisher, involved_companies.company.name,
@@ -255,13 +255,27 @@ const pickStores = (websites = []) =>
     }
   });
 
+/**
+ * When a game came out, or null when IGDB has no date for it at all (a game just
+ * revealed, like The Lord of the Rings: Legolas), which IMGM treats as not out yet.
+ * IGDB leaves first_release_date empty for early access, alpha and beta games too
+ * (Dwarf Fortress, Friday Night Funkin'), but they're playable and lists their dated
+ * releases: the earliest of those is when players could first play it.
+ * `raw` needs first_release_date and release_dates.date.
+ */
+const releaseDateOf = (raw) => {
+  const seconds = raw.first_release_date
+    ?? Math.min(...(raw.release_dates ?? []).map((r) => r.date).filter(Number.isFinite));
+  return Number.isFinite(seconds) ? new Date(seconds * 1000) : null;
+};
+
 export const mapIgdbGame = (raw) => {
   return {
     id: raw.id,
     title: raw.name,
     slug: raw.slug,
     description: raw.summary ?? null,
-    releaseDate: raw.first_release_date ? new Date(raw.first_release_date * 1000) : null,
+    releaseDate: releaseDateOf(raw),
     coverUrl: igdbImageUrl(raw.cover?.image_id, 't_cover_big'),
     artworks: pickHeroImages(raw.artworks, raw.screenshots),
     // In-game screenshots for the game page gallery (full HD; thumbnails swap the size)
@@ -344,10 +358,24 @@ const rankSearchResults = (games, query) => {
 // IGDB stores times in seconds; we show hours with one decimal (9000 → 2.5)
 const toHours = (seconds) => (seconds ? Math.round(seconds / 360) / 10 : null);
 
+// Players' reports can be nonsense, mostly for brand-new games: GTA VI came back as 4121h
+// normally, 837h rushed and 180h for 100% (2026-12-18). Such a set says nothing, so the game
+// is treated as unreported ("length unknown"): otherwise it fails every length rule in Play
+// Next and its card shows 4121h. Real lengths go rushed ≤ normal ≤ 100% (a little slack for
+// games with few reports), and no game takes 1000h to beat.
+const MAX_HOURS_TO_BEAT = 1000;
+export const plausibleTimes = ({ rushed, normal, completionist }) => {
+  const known = [rushed, normal, completionist].filter((hours) => hours != null);
+  return (
+    known.every((hours) => hours <= MAX_HOURS_TO_BEAT) &&
+    known.every((hours, i) => i === 0 || hours >= known[i - 1] * 0.9)
+  );
+};
+
 /**
  * How long games take to beat, from IGDB players' reports, for many games in ONE
  * request: Map id → { normal, rushed, completionist, reports } (hours). Games nobody
- * has reported are simply missing from the map.
+ * has reported, or whose reports make no sense (plausibleTimes), are missing from the map.
  */
 export const getTimesToBeat = async (ids) => {
   if (ids.length === 0) return new Map();
@@ -356,10 +384,12 @@ export const getTimesToBeat = async (ids) => {
     `fields game_id, hastily, normally, completely, count; where game_id = (${ids.join(',')}); limit ${ids.length};`
   );
   return new Map(
-    rows.map((row) => [
-      row.game_id,
-      { normal: toHours(row.normally), rushed: toHours(row.hastily), completionist: toHours(row.completely), reports: row.count ?? 0 },
-    ])
+    rows
+      .map((row) => [
+        row.game_id,
+        { normal: toHours(row.normally), rushed: toHours(row.hastily), completionist: toHours(row.completely), reports: row.count ?? 0 },
+      ])
+      .filter(([, times]) => plausibleTimes(times))
   );
 };
 
@@ -374,9 +404,9 @@ const STEAM_UIDS_PER_QUERY = 250; // ~10 bytes each: 10 queries stay under IGDB'
 const MULTIQUERY_MAX = 10;        // IGDB runs at most 10 queries in one multiquery request
 export const STEAM_APPIDS_PER_REQUEST = STEAM_UIDS_PER_QUERY * MULTIQUERY_MAX;
 // Everything a library card needs, for the linked game and for the main game of an edition
-const STEAM_FIELDS = `fields uid, game.name, game.cover.image_id, game.first_release_date, game.game_type,
-  game.platforms.name, game.version_parent.name, game.version_parent.cover.image_id,
-  game.version_parent.game_type, game.version_parent.first_release_date, game.version_parent.platforms.name`;
+const STEAM_FIELDS = `fields uid, game.name, game.cover.image_id, game.first_release_date, game.release_dates.date, game.game_type,
+  game.platforms.name, game.version_parent.name, game.version_parent.cover.image_id, game.version_parent.game_type,
+  game.version_parent.first_release_date, game.version_parent.release_dates.date, game.version_parent.platforms.name`;
 
 // One /external_games row as IMGM keeps it (the SteamApp model)
 const toSteamApp = (appid, game) => {
@@ -393,7 +423,7 @@ const toSteamApp = (appid, game) => {
       : 'game',
     title: target.name ?? game.name ?? null,
     coverUrl: igdbImageUrl(target.cover?.image_id, 't_cover_big'),
-    releaseDate: target.first_release_date ? new Date(target.first_release_date * 1000) : null,
+    releaseDate: releaseDateOf(target),
     platforms: (target.platforms ?? []).map((p) => PLATFORM_NAME_MAP[p.name] ?? p.name),
   };
 };
@@ -508,8 +538,8 @@ export const getReleaseDates = async (ids) => {
   const dates = new Map();
   for (let i = 0; i < ids.length; i += 500) {
     const batch = ids.slice(i, i + 500).map(Number);
-    const rows = await igdbRequest('games', `fields first_release_date; where id = (${batch.join(',')}); limit 500;`);
-    for (const row of rows) dates.set(row.id, row.first_release_date ? new Date(row.first_release_date * 1000) : null);
+    const rows = await igdbRequest('games', `fields first_release_date, release_dates.date; where id = (${batch.join(',')}); limit 500;`);
+    for (const row of rows) dates.set(row.id, releaseDateOf(row));
   }
   return dates;
 };

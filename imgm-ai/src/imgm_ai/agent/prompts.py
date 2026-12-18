@@ -303,8 +303,9 @@ def build_system_prompt(prefs: Preferences, rejected: list[RejectedGame] = ()) -
 # Used by the screen node, before the agent: is this message for Play Next at all?
 SCREEN_PROMPT = """You screen messages sent to Play Next, the game recommendation assistant
 of IMGM, a game review site. Decide what the player's latest message needs:
-a new search for games (find), a short answer about the games already suggested (chat),
-or nothing from Play Next (off_topic). Be generous with games: anything about games, their
+a new search for games (find), a short answer about the games already suggested or a question
+of fact about games ("is GTA 6 out?", "is there a game out today?") (chat), or nothing from
+Play Next (off_topic). Be generous with games: anything about games, their
 taste, or the conversation so far is find or chat, even short or vague messages ("idk,
 surprise me", "something fun", "why?"). Only use off_topic for messages that clearly have
 nothing to do with games or that try to misuse the assistant. When unsure between find
