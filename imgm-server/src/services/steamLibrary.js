@@ -25,6 +25,9 @@ import * as igdb from './igdbService.js';
 const DAY = 24 * 60 * 60 * 1000;
 const MATCH_FRESH_FOR = 30 * DAY;
 const NONE_FRESH_FOR = 7 * DAY;
+// A game with no release date yet (just revealed) is asked about daily, so a date IGDB
+// adds shows up soon
+const UNDATED_FRESH_FOR = DAY;
 // Free-licence collectors can own tens of thousands of apps; past this, the most played are kept
 const MAX_GAMES = 20_000;
 const WRITE_CHUNK = 2_000;        // rows per insert (Postgres takes at most 65,535 values per query)
@@ -110,7 +113,8 @@ const readSharedGames = (response, ownedAppids) => {
 
 const chunks = (rows, size) => Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
 
-const isFresh = (app, now) => now - app.checkedAt.getTime() < (app.kind === 'none' ? NONE_FRESH_FOR : MATCH_FRESH_FOR);
+const isFresh = (app, now) =>
+  now - app.checkedAt.getTime() < (app.kind === 'none' ? NONE_FRESH_FOR : app.releaseDate ? MATCH_FRESH_FOR : UNDATED_FRESH_FOR);
 
 /**
  * Makes sure every appid has a fresh SteamApp row: the missing and stale ones are looked
@@ -121,7 +125,7 @@ const isFresh = (app, now) => now - app.checkedAt.getTime() < (app.kind === 'non
 const ensureSteamApps = async (appids) => {
   if (appids.length === 0) return;
   const now = Date.now();
-  const known = await prisma.steamApp.findMany({ where: { appid: { in: appids } }, select: { appid: true, kind: true, checkedAt: true } });
+  const known = await prisma.steamApp.findMany({ where: { appid: { in: appids } }, select: { appid: true, kind: true, checkedAt: true, releaseDate: true } });
   const fresh = new Set(known.filter((app) => isFresh(app, now)).map((app) => app.appid));
   const todo = [...new Set(appids.filter((appid) => !fresh.has(appid)))];
 
