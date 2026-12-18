@@ -3,7 +3,7 @@
 Read `.claude/CLAUDE.md` first: it explains how everything works. This file says where things stand.
 
 ## Where things are
-- **Live:** `main` = **674829fd** (2026-12-18: Play Next keeps up to date: today's date in every prompt, a web search first in every find answer, the chat's lookups (`get_release_date`, `search_web`), the tool-free writer; only `imgm-ai/` and docs changed, the site's code is as of 2fd46ef9). Cloud Run **`imgm-ai-00020-xjr`** (built by the trigger from 674829fd, no errors in its first minutes). Before it: 631c1a77 (2026-12-04, the tests). `development` = main.
+- **Live:** `main` = **47ecbd8f** (2026-12-18, second release of the day: questions of fact are chat and an answer in words stands, the server streams the check's cards, implausible time-to-beat dropped in Express, and the user's fix: undated games count as not out, "Date TBA"). Cloud Run **`imgm-ai-00021-z82`**, Render and Vercel redeployed (bundle `index-Dc2-1bES.js`). Before it the same day: 674829fd (`imgm-ai-00020`: today's date, web search first, the chat's lookups, the tool-free writer); 631c1a77 (2026-12-04, the tests). `development` = main.
 - The site is a public beta. **Play Next**, **Discover** and the **daily Guess the game** are open to every player. The user is getting ready to post IMGM on LinkedIn (drafts below).
 - **Done by the user (2026-11-06/07):** made themselves admin on Neon; a budget alert in Google Cloud; the `GRANT SELECT` on the Steam tables for the AI's read-only Neon user (see CLAUDE.md → Architecture).
 - **The privacy notice question is closed:** the user chose no bell line about the 2026-11-05 Privacy Policy changes ("only close friends use it so far").
