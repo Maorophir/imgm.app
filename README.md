@@ -114,7 +114,7 @@
 
 ## Play Next: the AI agent
 
-Tell Play Next what you're in the mood for (*"something cozy for a rainy evening"*, *"games like Hades but longer"*) and it picks **five games for you**. It reads your own reviews and what IMGM players say about each game, and it checks its own answer before you see it.
+Tell Play Next what you're in the mood for (*"something cozy for a rainy evening"*, *"games like Hades but longer"*) and it picks **five games for you**. It reads your own reviews and what IMGM players say about each game, it knows what came out this week, and it checks its own answer before you see it. Ask it a plain question (*"is GTA VI out?"*) and it looks the answer up instead of guessing.
 
 It's a **LangGraph** agent in Python, with its own tools:
 
@@ -122,7 +122,7 @@ It's a **LangGraph** agent in Python, with its own tools:
 flowchart LR
     Q([Your question]) --> S{screen}
     S -- find games --> A[agent]
-    S -- about your picks --> C([a reply, no search])
+    S -- a question or a chat --> C([a reply,<br/>one lookup at most])
     S -- off topic --> X([a polite no])
     A <--> T[[tools]]
     A --> F[format<br/>5 structured picks]
@@ -138,14 +138,19 @@ flowchart LR
 | `search_games` | Searches IGDB's catalogue through the IMGM server. |
 | `get_game_profile` | What IMGM players think of one game: its score, top vibes, when it gets good, the checklist verdicts. |
 | `get_game_family` | A game's series, its studio's games that play like it, and similar games, so new releases aren't missed. |
-| `search_web` | A web search (Tavily) for what's too new for the rest, at most twice an answer. |
+| `search_web` | A web search (Tavily) for what's new: the first step of every search for games, at most twice an answer. Games it finds still have to be found in the catalogue. |
+| `get_release_date` | For questions like *"is GTA VI out?"*: the catalogue's release date, compared with today's in code, not by the model. |
 | `get_my_steam_games` | Your Steam hours: the games you love (many hours), the ones that didn't click, and the ones you own but never played. |
 
 **The prompt asks, the code enforces.** Every hard rule lives in plain Python in [`check_answer()`](imgm-ai/src/imgm_ai/agent/nodes.py): five different games, each one found by a real search, nothing you've already reviewed or turned down, playable on your platforms, no longer than you asked for, never the game you named, at most one from its series, and exactly one Best Pick. A broken rule sends the draft back to the agent to fix. The agent never sees your user id as something it could change: its tools read it from the graph's config, so a prompt injection can't make it look at someone else's reviews.
 
 **Your Steam hours, your rules.** Connect Steam and a small menu decides what Play Next may do with your library: use it at all, recommend games you've already played (only under 2, 5, 10 or 20 hours, or with no limit to replay a favourite), and at most how many of the five picks may come from it. The menu travels in the graph's config like your id, and one function decides what's allowed: the tool tells the model with it, and the check enforces it with it, so the two can't disagree. A pick from your library says so on its card, with your hours.
 
-Each message is screened first by **Jev** (TypeSafe), a fast classifier, in about 0.2s: find games, talk about the picks, or politely decline. Gemini decides when Jev isn't sure.
+Each message is screened first by **Jev** (TypeSafe), a fast classifier, in about 0.2s: find games, chat (about the picks, or a question of fact like *"is there a game out today?"*), or politely decline. Gemini decides when Jev isn't sure. A chat gets one round of lookups (a release date or a web search), then it answers.
+
+**It knows what's out.** Every model's memory stops somewhere (Gemini's in March 2026), and Play Next once said GTA VI wasn't out, weeks after its release. Now every prompt has today's date, every search for games starts on the web, unreleased games are marked *"not out yet (due …)"*, and every game the web suggests is checked in the catalogue before it can be a pick.
+
+**Measured, not guessed.** 78 tests run `check_answer()` and its rules on every push (the badge above), with no model or database. Two evals, run by hand because they make paid calls, go through the real graph: the screen on 87 messages in both option orders (87/87, none refused by mistake), and freshness on 12 questions about what's out now (12/12; fact questions went from 0 of 5 to 5 of 5).
 
 The answer comes as **shelves**: your five picks and a few honorable mentions, grouped by what you'd want from them, and *If you only play one* at the end. Then you **sort your picks**: mark the ones you've played or don't want, and one search replaces just those.
 
@@ -179,6 +184,7 @@ flowchart LR
     E -- "private, shared key" --> AI["<b>imgm-ai</b><br/>FastAPI · LangGraph<br/><i>Cloud Run</i>"]
     AI --> VDB[("pgvector<br/>reviews by meaning")]
     AI --> G{{Gemini on Vertex AI}}
+    AI --> TV{{Tavily web search}}
     AI -- "search_games, game family" --> E
     E --> IGDB{{IGDB}}
     E --> ST{{"Steam · Xbox<br/>trailers, libraries, login"}}
@@ -203,6 +209,9 @@ flowchart LR
 - **It missed the obvious next game.** Asked for games like *It Takes Two*, the agent never found *Split Fiction*, the same studio's 2025 game: it was newer than the model, and a "sequel" web search came back with noise. Now a tool asks IGDB for the game's series and its studio's other games, keeping a studio game only if it shares a genre *and* a game mode (FromSoftware also made a Hello Kitty game). The check then allows one game from the series and three from the whole family, so the other picks are discoveries.
 - **Your Steam library, your rules.** The Steam menu's choices ride in the graph's config, out of the model's reach, and a single function (`steam_may_suggest`) decides which library games may be picks: the tool uses it to tell the model, the check uses it to enforce. When what the model is told and what the code checks come from one place, they can't drift apart.
 - **Quotes that can't be made up.** The daily game's line from the game: ask a model for a famous quote and you get a confident misquote. So Gemini suggests a few lines (names blanked), and a web search keeps one only if a real page has its longest stretch word for word. In a test it got 9 of 10 famous games right, and the check caught the tenth, a reworded *Last of Us* line. Swearing stays, starred but readable.
+- **A model stuck in March.** Asked *"is GTA VI out?"* weeks after its release, Play Next said no: the model's memory ends in March 2026, so newer games didn't exist for it. A web search alone fixed only 2 of 5 fact questions (the pages it finds disagree), so chat also got a tool that reads the catalogue's release date and compares it with today in code. 5 of 5, in about 4 seconds.
+- **`tool_choice="none"` isn't a promise.** Past its budget (16 tool calls or 150 seconds) the agent was told to stop using tools. LangSmith traces showed it didn't: Gemini on Vertex ignores that setting once the conversation already has tool calls, so a chat that should do one lookup did four. Now the last answer is written by a model with no tools bound at all, the lookups passed as plain text, so the graph has nowhere to go but the answer. The backup model then sent empty answers trying to call a tool it no longer had: one more try covers that, with tests for both.
+- **A rule that turned a right answer wrong.** *"Is there a game out today?"* went to the agent, which rightly said nothing big had come out; the check's five-games rule sent it back, and the player got five unrelated picks. Questions of fact now go to chat, and as a safety net an answer with no games stands when no games were looked up. A hard rule has to know when it applies.
 - **Your id is never the model's to choose.** The tools read the player from LangGraph's config, which the model can't see or set, so no prompt injection can open someone else's reviews.
 - **What the model never sees, it can't repeat.** Swearing in review quotes is masked before the agent reads them, so it can't quote it back to you.
 - **AI summaries that can't make things up.** A game's *what players think* block gets its facts from code (counts, majority answers); the model only writes the words, and a theme survives only if two real reviews back it. A broken answer gets one retry with the exact problems, and if that fails too the old summary stays.
@@ -212,6 +221,8 @@ flowchart LR
 - **Two Googles that reject each other's work.** Gemini 3 signs every tool call it makes, and Vertex AI and AI Studio each refuse the other's signatures (*"Invalid thought signature"*). When the fallback chain switches system in the middle of an answer, every message remembers which one wrote it, and the other's signatures are removed before it's sent.
 - **A minute of silence.** A Vertex call once took the request and never answered: the player waited out a 60-second timeout, and the backup model then did the same job in 4.5 seconds. Each job now has its own limit (25s to build the cards, 15s to route a message), and a model that fails is skipped for a while instead of being tried again by every call.
 - **Every agent shares Google's address.** Play Next's agent calls the API from Cloud Run, so a limit per IP address would have been one limit for every player. Limits count per player instead: the agent's requests carry the player's id, trusted only with a shared secret.
+- **A game that takes 4,121 hours.** GTA VI's time-to-beat came back as 4,121 hours normally, 837 rushed and 180 for 100%, so every "short games" rule threw it out and its card said 4121h. Lengths out of order (rushed ≤ normal ≤ 100%) or over 1,000 hours now count as unknown.
+- **No date means not out.** A game revealed that week was offered for review: a game with no release date used to count as released. On IGDB those are announced or early-access games, and early access lists a dated release elsewhere, so the server falls back on that one, and a game with no date at all is *"Date TBA"* and can't be reviewed yet.
 - **IGDB search ranks by spelling.** IGDB orders search results by text match only, so *"hades"* came back with a 1995 shooter before Supergiant's Hades. The server re-ranks them by popularity on a log scale, plus a bonus for an exact title, so the famous game wins without drowning out the right one.
 
 **Video on phones**
@@ -286,12 +297,13 @@ Locally it can use [Ollama](https://ollama.com) (`LLM_PROVIDER=ollama`, free and
 |---|---|
 | `imgm-client` | `npm run lint` · `npx vite build` |
 | `imgm-server` | `docker exec imgm-server npx prisma migrate dev --name <name>` for a new migration |
+| `imgm-ai` | `uv run pytest` (78 tests, ~2s, no keys needed) · `uv run python evals/jev_screen.py` and `evals/freshness.py` (evals: paid calls) |
 
 ## Credits
 
 - **Design:** the "Noir" look is by **roiegold**.
 - **Game data:** [IGDB](https://www.igdb.com). **Trailers:** Steam and Xbox, played from their own servers, and YouTube.
-- **Quotes:** checked with a [Tavily](https://tavily.com) web search, or from [Wikiquote](https://en.wikiquote.org). **Visitor countries:** [IP2Location LITE](https://lite.ip2location.com).
+- **Web search:** [Tavily](https://tavily.com), for Play Next's news and to check the daily game's quotes (or from [Wikiquote](https://en.wikiquote.org)). **Visitor countries:** [IP2Location LITE](https://lite.ip2location.com).
 - Built by **Maorophir**, one developer, as a public beta. Feedback is welcome on the site (the Feedback button) or in an issue.
 
 ## License
